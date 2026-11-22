@@ -33,7 +33,7 @@ from isaaclab.sim import SimulationCfg
 from isaaclab.utils import configclass
 from isaaclab.visualizers import VisualizerCfg
 
-from my_robot_tasks.cfg.jackal_cfg import JACKAL_CFG
+from my_robot_tasks.cfg.jackal_cfg import JACKAL_CFG, JACKAL_ROOT_Z
 
 
 ##
@@ -99,10 +99,16 @@ class BarnNavSceneCfg(InteractiveSceneCfg):
 
     # Contact sensor on the robot body, filtered against per-env obstacle meshes.
     # Reads force_matrix_w (filtered), never net_forces_w (ground support fires every step).
+    # create_prim_from_mesh authors the Xform at {prim_path} and the mesh+collider at
+    # {prim_path}/mesh, plus a visualMaterial sibling. The filter must name exactly the
+    # collider prim ({prim_path}/mesh); a wildcard like {prim_path}/* matches the
+    # material sibling too (2 entries), which PhysX rejects (expects 1 collider per
+    # filter pattern) and leaves force_matrix_w as None, silently disabling collision.
     contact = ContactSensorCfg(
         prim_path="{ENV_REGEX_NS}/Robot",
         update_period=0.02,
         history_length=0,
+        filter_prim_paths_expr=["{ENV_REGEX_NS}/Obstacles/mesh"],
         debug_vis=False,
     )
 
@@ -189,3 +195,20 @@ class BarnNavEnvCfg(DirectRLEnvCfg):
 
     def __post_init__(self):
         self.sim.default_visualizer_cfg = VisualizerCfg(eye=(8.0, 0.0, 6.0))
+
+        # Spawn the robot at the BARN start pose, not at the world origin. The
+        # upstream challenge uses one fixed start for every static world, so the
+        # pose lives in the asset's init_state and scene.reset() reapplies it.
+        # Without this the robot spawns inside world 0's obstacle grid.
+        half_yaw = self.start_yaw / 2.0
+        self.scene.robot.init_state.pos = (
+            float(self.start_pos[0]),
+            float(self.start_pos[1]),
+            JACKAL_ROOT_Z,
+        )
+        self.scene.robot.init_state.rot = (
+            0.0,
+            0.0,
+            math.sin(half_yaw),
+            math.cos(half_yaw),
+        )

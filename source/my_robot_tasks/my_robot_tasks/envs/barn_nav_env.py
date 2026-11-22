@@ -34,7 +34,6 @@ from typing import TYPE_CHECKING
 
 import numpy as np
 import torch
-import warp as wp
 
 from isaaclab.envs import DirectRLEnv
 from isaaclab.assets import RigidObject
@@ -56,15 +55,16 @@ if TYPE_CHECKING:
 # Candidate locations for the offline data table built by scripts/build_barn_data.py.
 _BARN_STATIC_NPZ_CANDIDATES = (
     Path.cwd() / "data" / "barn_static.npz",
-    Path("/home/panav/robot-learning/data/barn_static.npz"),
-    Path("/home/panav/robot-learning/source/my_robot_tasks/data/barn_static.npz"),
+    Path("/home/panav/isaaclab-barn/data/barn_static.npz"),
+    Path("/home/panav/isaaclab-barn/source/my_robot_tasks/data/barn_static.npz"),
 )
 
 
-def _load_barn_static_centers() -> dict[int, np.ndarray] | None:
-    """Load per-world cylinder centers from barn_static.npz.
+def _load_barn_static_table() -> tuple[dict[int, np.ndarray], dict[int, float]] | None:
+    """Load the offline BARN table built by scripts/build_barn_data.py.
 
-    Returns {world_idx: (N, 2) float32 centers} or None if the table is missing.
+    Returns ({world_idx: (N, 2) centers}, {world_idx: planned path length [m]})
+    or None if the table is missing.
     """
     npz_path = None
     for candidate in _BARN_STATIC_NPZ_CANDIDATES:
@@ -76,7 +76,9 @@ def _load_barn_static_centers() -> dict[int, np.ndarray] | None:
     data = np.load(npz_path, allow_pickle=True)
     centers_all = data["centers"]
     counts = data["num_cylinders"]
-    return {int(i): centers_all[i][: int(counts[i])] for i in range(len(counts))}
+    centers = {int(i): centers_all[i][: int(counts[i])] for i in range(len(counts))}
+    path_lengths = {int(i): float(data["path_lengths"][i]) for i in range(len(counts))}
+    return centers, path_lengths
 
 
 class BarnNavEnv(DirectRLEnv):
@@ -115,11 +117,16 @@ class BarnNavEnv(DirectRLEnv):
         # Distance to goal at reset (for progress reward)
         self._initial_dist_to_goal = torch.zeros(self.num_envs, device=self.device)
 
-        # Optimal time for metric computation (per world, loaded from data table)
+        # Optimal time for metric computation (per world, loaded from data table).
+        # Upstream: optimal_time = path_length / 2, where path_length is the
+        # planned route through the world's cylinders, not the straight-line
+        # start-to-goal distance.
         self._optimal_time = torch.zeros(self.num_envs, device=self.device)
         for env_id in range(self.num_envs):
             wid = int(self._world_of_env[env_id])
             pl = self.cfg.optimal_path_length
+            if pl <= 0.0:
+                pl = self._world_path_lengths.get(wid, 0.0)
             if pl <= 0.0:
                 pl = float(torch.linalg.norm(self._goal_pos - self._start_pos))
             self._optimal_time[env_id] = pl / 2.0
@@ -140,6 +147,9 @@ class BarnNavEnv(DirectRLEnv):
             device=self.device,
             dtype=torch.long,
         )
+        table = _load_barn_static_table()
+        self._world_centers: dict[int, np.ndarray] = table[0] if table else {}
+        self._world_path_lengths: dict[int, float] = table[1] if table else {}
         self._create_obstacle_meshes()
         self._attach_robot_visuals()
 
@@ -248,22 +258,9 @@ class BarnNavEnv(DirectRLEnv):
             (vx_world, vy_world, vz_world, wx_world, wy_world, wz_world), dim=-1
         )
 
-        # Write velocity directly through the PhysX root view. write_root_velocity_to_sim_index
-        # passes the ProxyArray-backed root_com_vel_w as a wp.launch output, which warp 1.17
-        # rejects. Velocities are linear-first (vx, vy, vz, wx, wy, wz).
-        # Note: set_velocities fails at the PhysX backend level in this Isaac Sim build
-        # ("Failed to set rigid body velocities in backend"), so wrap in try/except to keep
-        # the env functional for rendering (robot stays at its start pose under gravity).
-        try:
-            all_env_ids = wp.array(
-                torch.arange(self.num_envs, device=self.device), dtype=wp.int32, device=self.device
-            )
-            self.robot.root_view.set_velocities(
-                wp.array(root_vel, dtype=wp.float32, device=self.device), indices=all_env_ids
-            )
-        except Exception as e:
-            print(f"[warn] set_velocities skipped: {e}")
-        self.robot.data._reset_velocity()
+        # Write the root center-of-mass velocity. Velocities are linear-first
+        # (vx, vy, vz, wx, wy, wz), matching write_root_velocity_to_sim_index.
+        self.robot.write_root_velocity_to_sim_index(root_velocity=root_vel, env_ids=None)
 
     # --------------------------------------------------------------------- #
     # D1: per-env obstacle meshes
@@ -276,8 +273,8 @@ class BarnNavEnv(DirectRLEnv):
         at /World/envs/env_{i}/Obstacles via create_prim_from_mesh. The MultiMeshRayCaster
         casts against these meshes and the ContactSensor is filtered against them.
         """
-        world_centers = _load_barn_static_centers()
-        if world_centers is None:
+        world_centers = self._world_centers
+        if not world_centers:
             return
 
         # trimesh and create_prim_from_mesh are Isaac Lab / optional heavy deps;
@@ -379,7 +376,8 @@ class BarnNavEnv(DirectRLEnv):
         contact_data = self.contact.data
         force_matrix = contact_data.force_matrix_w
         if force_matrix is not None:
-            collision = force_matrix.abs().sum(dim=-1).sum(dim=-1) > 0.0
+            # force_matrix_w: (num_envs, num_sensors, num_filter_shapes, 3) -> per-env bool
+            collision = force_matrix.abs().sum(dim=(-1, -2, -3)) > 0.0
         else:
             collision = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
 
@@ -407,11 +405,13 @@ class BarnNavEnv(DirectRLEnv):
         # Success: within goal threshold
         success = curr_dist < self.cfg.goal_threshold
 
-        # Collision: contact sensor reports filtered force against obstacles
+        # Collision: contact sensor reports filtered force against obstacles.
+        # force_matrix_w shape: (num_envs, num_sensors, num_filter_shapes, 3).
+        # Collapse all non-batch dims to a per-env bool.
         contact_data = self.contact.data
         force_matrix = contact_data.force_matrix_w
         if force_matrix is not None:
-            collision = force_matrix.abs().sum(dim=-1).sum(dim=-1) > 0.0
+            collision = force_matrix.abs().sum(dim=(-1, -2, -3)) > 0.0
         else:
             collision = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
 
@@ -431,15 +431,10 @@ class BarnNavEnv(DirectRLEnv):
 
         super()._reset_idx(env_ids)
 
-        num_resets = len(env_ids)
-
         # --- Place robot at start pose (D7) ---
-        # Note: scene.reset() (called via super()._reset_idx) already places the
-        # robot at its configured initial pose from RigidObjectCfg.init_state.
-        # Direct root_view.set_transforms/set_velocities calls are skipped here
-        # because this PhysX TensorAPI build rejects both wp.transformf arrays
-        # (KeyError: transformf) and float32 pose arrays
-        # ("Failed to set rigid body transforms in backend").
+        # scene.reset() (called via super()._reset_idx) reapplies the robot's
+        # init_state, which BarnNavEnvCfg sets to the BARN start pose and yaw.
+        # The upstream challenge uses one fixed start for every static world.
 
         # Reset rate-limiter state and previous actions (D7 trap: stale values)
         self._prev_actions[env_ids] = 0.0
