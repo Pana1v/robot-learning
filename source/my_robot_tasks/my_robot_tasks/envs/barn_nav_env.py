@@ -376,7 +376,8 @@ class BarnNavEnv(DirectRLEnv):
         contact_data = self.contact.data
         force_matrix = contact_data.force_matrix_w
         if force_matrix is not None:
-            collision = force_matrix.abs().sum(dim=-1).sum(dim=-1) > 0.0
+            # force_matrix_w: (num_envs, num_sensors, num_filter_shapes, 3) -> per-env bool
+            collision = force_matrix.abs().sum(dim=(-1, -2, -3)) > 0.0
         else:
             collision = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
 
@@ -404,11 +405,13 @@ class BarnNavEnv(DirectRLEnv):
         # Success: within goal threshold
         success = curr_dist < self.cfg.goal_threshold
 
-        # Collision: contact sensor reports filtered force against obstacles
+        # Collision: contact sensor reports filtered force against obstacles.
+        # force_matrix_w shape: (num_envs, num_sensors, num_filter_shapes, 3).
+        # Collapse all non-batch dims to a per-env bool.
         contact_data = self.contact.data
         force_matrix = contact_data.force_matrix_w
         if force_matrix is not None:
-            collision = force_matrix.abs().sum(dim=-1).sum(dim=-1) > 0.0
+            collision = force_matrix.abs().sum(dim=(-1, -2, -3)) > 0.0
         else:
             collision = torch.zeros(self.num_envs, dtype=torch.bool, device=self.device)
 

@@ -36,3 +36,4 @@ host/compat-lib/
 third_party/
 *.egg-info/
 *.log
+barn-rl/
