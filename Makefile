@@ -14,6 +14,11 @@ UV       := uv run --project $(LAB)
 # Direct interpreter, for the scripts that must not trigger a uv sync.
 PY       := $(LAB)/.venv/bin/python
 
+# VLA venv: separate because lerobot needs huggingface-hub 2.x which conflicts
+# with IsaacLab's transformers (needs huggingface-hub <2). One venv cannot hold both.
+VLA_VENV := $(CURDIR)/.venv-vla
+VLA_PY   := $(VLA_VENV)/bin/python
+
 # ----------------------------------------------------------------- knobs
 TASK     ?= Isaac-Cartpole-Direct
 PHYSICS  ?= mjwarp          # mjwarp | physx | ovphysx
@@ -71,7 +76,7 @@ export OMNI_KIT_ACCEPT_EULA := YES
 export ACCEPT_EULA := Y
 
 ##@ Setup
-.PHONY: host sync sync-sim doctor
+.PHONY: host sync sync-sim doctor vla-sync vla
 
 host: ## one-time sudo setup: 20 GB swap + Docker GPU runtime
 	sudo ./host/setup-host.sh
@@ -90,6 +95,14 @@ sync-sim: ## add Isaac Sim 6.2 (pip, ~15 GB) on top of the kit-less env
 	cd $(LAB) && uv sync --extra video --extra isaacsim $(foreach e,$(EXTRAS),--extra $(e))
 	$(TASKS_INSTALL)
 	test -e host/compat-lib/libxml2.so.2 || ./host/compat-libs.sh
+
+vla-sync: ## install lerobot + smolvla deps into .venv-vla (separate venv: huggingface-hub 2.x conflicts with IsaacLab)
+	test -d $(VLA_VENV) || uv venv $(VLA_VENV) --python 3.12
+	uv pip install --python $(VLA_PY) -e $(CURDIR)/lerobot
+	uv pip install --python $(VLA_PY) h5py opencv-python
+
+vla: ## run a command in the VLA venv, e.g. make vla CMD="python -c 'import lerobot'"
+	$(VLA_PY) $(CMD)
 
 doctor: ## check GPU, power, swap, docker, torch/warp/mujoco versions, task package
 	@./host/power.sh status; echo
