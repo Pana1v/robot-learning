@@ -65,15 +65,15 @@ def main():
 
     while episode_count < args.num_episodes:
         # Random policy for demo collection (replace with scripted/teleop policy as needed)
-        action = torch.randn(num_envs, env.action_space, device=device) * 0.1
+        action = torch.randn(num_envs, *env.action_space.shape, device=device) * 0.1
 
         obs, reward, terminated, truncated, info = env.step(action)
 
         # Record step data
         # Camera image: shape (num_envs, H, W, 3)
-        if "camera" in env.scene:
+        try:
             img = env.scene["camera"].data.output["rgb"]
-        else:
+        except KeyError:
             img = torch.zeros(num_envs, 240, 320, 3, device=device)
 
         episode_images.append(img.cpu())

@@ -54,7 +54,7 @@ NPZ_PATH = REPO_ROOT / "data" / "barn_static.npz"
 
 def load_world(world_idx: int) -> np.ndarray:
     """Return (N, 2) cylinder centers [m] for a static world index."""
-    data = np.load(NPZ_PATH, allow_pickle=True)
+    data = np.load(NPZ_PATH, allow_pickle=False)
     centers = data["centers"][int(world_idx)]
     counts = data["num_cylinders"]
     return np.asarray(centers[: int(counts[int(world_idx)])], dtype=float)

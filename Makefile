@@ -150,7 +150,7 @@ test: ## run the BARN unit tests (no Isaac Sim needed, ~10 s)
 	$(PY) -m unittest discover -s source/my_robot_tasks/tests/unit -t source/my_robot_tasks/tests/unit -v
 
 smoke: ## boot the BARN env headless, reset and step it (needs Isaac Sim)
-	$(UV) --no-sync python scripts/smoke_barn.py --visualizer none \
+	$(UV) --no-sync python scripts/smoke_barn.py \
 	  $(if $(strip $(NUM_ENVS)),--num_envs $(strip $(NUM_ENVS))) --steps $(strip $(STEPS)) $(ARGS)
 
 render: ## draw BARN world WORLD to PNG (numpy + matplotlib only, no Isaac Sim)

@@ -64,7 +64,7 @@ gym.register(
     disable_env_checker=True,
     kwargs={
         "env_cfg_entry_point": f"{__name__}.cfg.libero_env_cfg:LiberoPickCubeEnvCfg",
-        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:DemoCartpoleDirectPPORunnerCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:LiberoDirectPPORunnerCfg",
         "default_agent": "rsl_rl",
     },
 )
@@ -75,7 +75,7 @@ gym.register(
     disable_env_checker=True,
     kwargs={
         "env_cfg_entry_point": f"{__name__}.cfg.libero_env_cfg:LiberoPlaceCubeEnvCfg",
-        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:DemoCartpoleDirectPPORunnerCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:LiberoDirectPPORunnerCfg",
         "default_agent": "rsl_rl",
     },
 )
@@ -86,7 +86,7 @@ gym.register(
     disable_env_checker=True,
     kwargs={
         "env_cfg_entry_point": f"{__name__}.cfg.libero_env_cfg:LiberoTransferCubeEnvCfg",
-        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:DemoCartpoleDirectPPORunnerCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:LiberoDirectPPORunnerCfg",
         "default_agent": "rsl_rl",
     },
 )
@@ -97,7 +97,7 @@ gym.register(
     disable_env_checker=True,
     kwargs={
         "env_cfg_entry_point": f"{__name__}.cfg.libero_env_cfg:LiberoPushCubeEnvCfg",
-        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:DemoCartpoleDirectPPORunnerCfg",
+        "rsl_rl_cfg_entry_point": f"{agents.__name__}.rsl_rl_ppo_cfg:LiberoDirectPPORunnerCfg",
         "default_agent": "rsl_rl",
     },
 )

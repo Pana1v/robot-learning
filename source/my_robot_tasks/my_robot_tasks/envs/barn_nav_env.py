@@ -73,7 +73,7 @@ def _load_barn_static_table() -> tuple[dict[int, np.ndarray], dict[int, float]] 
             break
     if npz_path is None:
         return None
-    data = np.load(npz_path, allow_pickle=True)
+    data = np.load(npz_path, allow_pickle=False)
     centers_all = data["centers"]
     counts = data["num_cylinders"]
     centers = {int(i): centers_all[i][: int(counts[i])] for i in range(len(counts))}

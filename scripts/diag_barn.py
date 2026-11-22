@@ -12,6 +12,7 @@ Boots Kit headless, then reports:
 from __future__ import annotations
 
 import argparse
+from pathlib import Path
 
 from isaaclab.app import AppLauncher
 
@@ -63,7 +64,9 @@ print("D3: lidar vs analytic oracle")
 from my_robot_tasks.barn.geometry import analytic_lidar  # noqa: E402
 from my_robot_tasks.barn.worlds import RADIUS  # noqa: E402
 
-npz = np.load("/home/panav/isaaclab-barn/data/barn_static.npz", allow_pickle=True)
+REPO_ROOT = Path(__file__).resolve().parents[1]
+NPZ_PATH = REPO_ROOT / "data" / "barn_static.npz"
+npz = np.load(NPZ_PATH, allow_pickle=False)
 centers = npz["centers"][0][: int(npz["num_cylinders"][0])]
 print(f"  world 0 cylinders    = {len(centers)}")
 print(f"  npz path_lengths[0]  = {npz['path_lengths'][0]:.4f} m")

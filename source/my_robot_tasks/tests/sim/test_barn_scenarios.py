@@ -157,7 +157,7 @@ class TestBarnScenarios(unittest.TestCase):
             import numpy as np
 
             npz_path = _REPO_ROOT / "data" / "barn_static.npz"
-            data = np.load(npz_path, allow_pickle=True)
+            data = np.load(npz_path, allow_pickle=False)
             centers = data["centers"][0][: int(data["num_cylinders"][0])]
             cx, cy = float(centers[0, 0]), float(centers[0, 1])
             root_pose = env.robot.data.default_root_pose[0:1].clone()

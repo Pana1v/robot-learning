@@ -55,4 +55,5 @@ def nav_metric(
     lower = 2.0 * optimal_time
     upper = 8.0 * optimal_time
     clipped = torch.clamp(actual_time, lower, upper)
-    return success * optimal_time / clipped
+    # Guard against zero optimal_time (degenerate / missing path length) -> 0/0 = NaN.
+    return torch.where(optimal_time > 0.0, success * optimal_time / clipped, torch.zeros_like(success))

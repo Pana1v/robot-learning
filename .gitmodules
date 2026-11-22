@@ -1,7 +1,9 @@
 [submodule "IsaacLab"]
 	path = IsaacLab
 	url = https://github.com/isaac-sim/IsaacLab.git
+	# pinned at e3f7d9ff1f5d7f8280de3ece9000b7117f66bcf4 (v3.0.0)
 
 [submodule "lerobot"]
 	path = lerobot
 	url = https://github.com/huggingface/lerobot.git
+	# pinned at e5be0c16be1df4ae004abb4167842a7456c4cd54
